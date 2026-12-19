@@ -25,6 +25,21 @@ import {
 } from './var-reference-vars.helpers'
 import VariableIconWithColor from './variable-label/variable-icon-with-color'
 
+function toPickerProperties(vars: Var[]): Record<string, Field> {
+  return Object.fromEntries(
+    vars.map(({ variable, type: varType, children }) => {
+      const type = varType === VarType.file ? Type.file : varTypeToStructType(varType)
+      const field: Field =
+        varType === VarType.arrayBoolean
+          ? { type: Type.array, items: { type: Type.boolean } }
+          : { type }
+      if (type === Type.object && Array.isArray(children) && children.length > 0)
+        field.properties = toPickerProperties(children)
+      return [variable, field]
+    }),
+  )
+}
+
 const VAR_SEARCH_INPUT_CLASS_NAME = 'var-search-input'
 export const VAR_REFERENCE_CHILD_POPUP_CLASS_NAME = 'var-reference-vars-child-popup'
 
@@ -155,17 +170,10 @@ const Item = ({
 
   const objStructuredOutput: StructuredOutput | null = useMemo(() => {
     if (!isObj) return null
-    const properties: Record<string, Field> = {}
-    const childrenVars = (itemData.children as Var[]) || []
-    childrenVars.forEach((c) => {
-      properties[c.variable] = {
-        type: varTypeToStructType(c.type),
-      }
-    })
     return {
       schema: {
         type: Type.object,
-        properties,
+        properties: toPickerProperties((itemData.children as Var[]) || []),
         required: [],
         additionalProperties: false,
       },
@@ -329,6 +337,12 @@ const Item = ({
                 ? normalizeSpecialVariableSelector(valueSelector)
                 : valueSelector
               const selectedItem = resolveSelectedChildVar(itemData, valueSelector, field)
+              if (
+                Array.isArray(itemData.children) &&
+                selectedItem.type === VarType.file &&
+                !isSupportFileVar
+              )
+                return
               if (filterVar && !filterVar(selectedItem, selector)) return
               onChange(selector, selectedItem)
             }}

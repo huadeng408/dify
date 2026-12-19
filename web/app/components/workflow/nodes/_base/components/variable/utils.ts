@@ -721,6 +721,10 @@ const formatItem = (
   }
 
   const selector = [id]
+  const childSelector = (v: Var) =>
+    isAgentV2NodeData(data) && v.type === VarType.object && Array.isArray(v.children)
+      ? [...selector, v.variable]
+      : selector
   res.vars = res.vars
     .filter((v) => {
       const isCurrentMatched = filterVar(
@@ -753,7 +757,7 @@ const formatItem = (
       const obj = findExceptVarInObject(
         isFile ? { ...v, children } : v,
         filterVar,
-        selector,
+        childSelector(v),
         isFile,
       )
       return hasValidChildren(obj?.children)
@@ -777,7 +781,12 @@ const formatItem = (
 
       if (!children) return v
 
-      return findExceptVarInObject(isFile ? { ...v, children } : v, filterVar, selector, isFile)
+      return findExceptVarInObject(
+        isFile ? { ...v, children } : v,
+        filterVar,
+        childSelector(v),
+        isFile,
+      )
     })
 
   return res

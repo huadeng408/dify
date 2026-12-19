@@ -18,6 +18,7 @@ type Props = {
   itemWidth?: number
   isSupportFileVar?: boolean
   preferSchemaType?: boolean
+  filterVar?: (payload: Var, selector: ValueSelector) => boolean
 }
 const VarReferencePopup = ({
   searchInputRef,
@@ -27,6 +28,7 @@ const VarReferencePopup = ({
   itemWidth,
   isSupportFileVar = true,
   preferSchemaType,
+  filterVar,
 }: Props) => {
   const { t } = useTranslation(['workflow'] as const)
   const resourceKind = useAtomValue(editorResourceKindAtom)
@@ -72,6 +74,7 @@ const VarReferencePopup = ({
           showManageInputField={showManageRagInputFields}
           onManageInputField={() => setShowInputFieldPanel?.(true)}
           preferSchemaType={preferSchemaType}
+          filterVar={filterVar}
         />
       )}
     </div>

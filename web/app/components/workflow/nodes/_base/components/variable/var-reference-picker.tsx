@@ -89,6 +89,7 @@ type Props = {
 }
 
 const DEFAULT_VALUE_SELECTOR: Props['value'] = []
+const acceptAnyVar = () => true
 
 const VarReferencePicker = ({
   nodeId,
@@ -101,7 +102,7 @@ const VarReferencePicker = ({
   isSupportConstantValue,
   defaultVarKindType = VarKindType.constant,
   onlyLeafNodeVar,
-  filterVar = () => true,
+  filterVar,
   isFilterFileVar,
   availableNodes: passedInAvailableNodes,
   availableVars: passedInAvailableVars,
@@ -130,7 +131,7 @@ const VarReferencePicker = ({
   const { availableVars, availableNodesWithParent: availableNodes } = useAvailableVarList(nodeId, {
     onlyLeafNodeVar,
     passedInAvailableNodes,
-    filterVar,
+    filterVar: filterVar ?? acceptAnyVar,
   })
 
   const reactflow = useReactFlow()
@@ -430,6 +431,7 @@ const VarReferencePicker = ({
               itemWidth={isAddBtnTrigger ? 260 : minWidth || triggerWidth}
               isSupportFileVar={isSupportFileVar}
               preferSchemaType={preferSchemaType}
+              filterVar={filterVar}
             />
           )}
         </PopoverContent>

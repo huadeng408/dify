@@ -4291,9 +4291,6 @@
   "web/app/components/workflow/nodes/_base/components/variable/var-reference-picker.tsx": {
     "react/exhaustive-effect-dependencies": {
       "count": 1
-    },
-    "react/no-object-type-as-default-prop": {
-      "count": 1
     }
   },
   "web/app/components/workflow/nodes/_base/components/variable/var-reference-vars.tsx": {

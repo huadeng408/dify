@@ -2,9 +2,14 @@ import type {
   DeclaredOutputConfig,
   WorkflowOutputRoutes,
 } from '@dify/contracts/api/console/apps/types.gen'
+import type {
+  DeclaredOutputChildConfig,
+  EditableOutputConfig,
+} from './components/agent-output-variables/utils'
 import type { AgentV2NodeType } from './types'
 import type { Var } from '@/app/components/workflow/types'
 import { VarType } from '@/app/components/workflow/types'
+import { getOutputChildren } from './components/agent-output-variables/utils'
 
 export const agentV2SystemTextOutput: DeclaredOutputConfig = Object.freeze({
   name: 'text',
@@ -63,16 +68,48 @@ export function normalizeAgentV2DeclaredOutputs(
   return [...systemOutputs, ...getAgentV2CustomDeclaredOutputs(outputs)]
 }
 
-export function getDeclaredOutputVarType(output: DeclaredOutputConfig) {
-  if (output.type === 'array')
-    return output.array_item ? arrayItemVarTypes[output.array_item.type] : VarType.arrayObject
+export function getDeclaredOutputVarType(
+  output: Pick<EditableOutputConfig, 'type' | 'array_item'>,
+) {
+  if (output.type === 'array') {
+    const itemType = output.array_item?.type
+    return itemType && Object.hasOwn(arrayItemVarTypes, itemType)
+      ? arrayItemVarTypes[itemType]
+      : VarType.arrayObject
+  }
 
   return outputVarTypes[output.type]
 }
 
-export function getAgentV2OutputVars(data: AgentV2NodeType): Var[] {
-  return getAgentV2DeclaredOutputs(data).map((output) => ({
+function isDeclaredOutputChild(value: unknown): value is DeclaredOutputChildConfig {
+  if (!value || typeof value !== 'object') return false
+  return (
+    'name' in value &&
+    typeof value.name === 'string' &&
+    value.name.trim().length > 0 &&
+    'type' in value &&
+    typeof value.type === 'string' &&
+    Object.hasOwn(outputVarTypes, value.type)
+  )
+}
+
+function declaredOutputToVar(output: EditableOutputConfig): Var {
+  const variable: Var = {
     variable: output.name,
     type: getDeclaredOutputVarType(output),
-  }))
+  }
+
+  if (output.type === 'object') {
+    const children = getOutputChildren(output)
+    if (Array.isArray(children)) {
+      const variables = children.filter(isDeclaredOutputChild).map(declaredOutputToVar)
+      if (variables.length) variable.children = variables
+    }
+  }
+
+  return variable
+}
+
+export function getAgentV2OutputVars(data: AgentV2NodeType): Var[] {
+  return getAgentV2DeclaredOutputs(data).map(declaredOutputToVar)
 }

@@ -1,3 +1,4 @@
+import type { AgentV2NodeType } from '@/app/components/workflow/nodes/agent-v2/types'
 import type { LLMNodeType } from '@/app/components/workflow/nodes/llm/types'
 import type { ToolNodeType } from '@/app/components/workflow/nodes/tool/types'
 import type { Variable } from '@/app/components/workflow/types'
@@ -7,6 +8,7 @@ import { page, userEvent } from 'vite-plus/test/browser'
 import { CollectionType } from '@/app/components/tools/types'
 import { createEdge, createNode } from '@/app/components/workflow/__tests__/fixtures'
 import { renderWorkflowBrowserComponent } from '@/app/components/workflow/__tests__/workflow-browser-test-env'
+import { VarKindType } from '@/app/components/workflow/nodes/_base/types'
 import { Type } from '@/app/components/workflow/nodes/llm/types'
 import { BlockEnum, VarType } from '@/app/components/workflow/types'
 import { consoleQuery } from '@/service/console'
@@ -14,6 +16,7 @@ import { createConsoleQueryWrapper } from '@/test/console/query-data'
 import { createToolProviderFixture } from '@/test/console/tool-provider-fixture'
 import { seedToolProviders } from '@/test/console/tool-providers'
 import VarList from '../var-list'
+import VarReferencePicker from '../var-reference-picker'
 
 function EndOutputsHarness({ initial }: { initial: Variable[] }) {
   const [variables, setVariables] = useState(initial)
@@ -237,3 +240,110 @@ it('keeps bare tool object outputs typed as object instead of matching file sche
     ]),
   )
 })
+
+it.each([
+  { field: 'score', type: VarType.number, numericOnly: true, supportFile: true, picked: true },
+  { field: 'constructor', type: VarType.string, supportFile: true, picked: true },
+  { field: 'prototype', type: VarType.string, supportFile: true, picked: true },
+  { field: 'attachment', type: VarType.file, supportFile: true, picked: true },
+  { field: 'attachment', type: VarType.file, supportFile: false, picked: false },
+  { field: 'flags', type: VarType.arrayBoolean, supportFile: true, picked: true },
+])(
+  'handles Agent v2 report.metrics.$field (selectable: $picked) with its complete selector',
+  async ({ field, type, numericOnly, supportFile, picked }) => {
+    await page.viewport(1280, 800)
+
+    const agentData: AgentV2NodeType = {
+      type: BlockEnum.AgentV2,
+      title: 'Agent',
+      desc: '',
+      agent_node_kind: 'dify_agent',
+      version: '2',
+      agent_declared_outputs: [
+        {
+          name: 'report',
+          type: 'object',
+          children: [
+            {
+              name: 'metrics',
+              type: 'object',
+              children: [
+                { name: 'score', type: 'number' },
+                { name: 'constructor', type: 'string' },
+                { name: 'prototype', type: 'string' },
+                { name: 'attachment', type: 'file' },
+                { name: 'flags', type: 'array', array_item: { type: 'boolean' } },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const nodes = [
+      createNode({ id: 'agent-node', data: agentData }),
+      createNode({ id: 'end-node', data: { title: 'End', desc: '', type: BlockEnum.End } }),
+    ]
+    const edges = [
+      createEdge({
+        source: 'agent-node',
+        target: 'end-node',
+        data: { sourceType: BlockEnum.AgentV2, targetType: BlockEnum.End },
+      }),
+    ]
+    const onChange = vi.fn()
+    const screen = await renderWorkflowBrowserComponent(
+      <div style={{ display: 'flex', width: 1200, height: 700 }}>
+        <div style={{ width: 600, height: 600 }}>
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            edgesFocusable={false}
+            nodesFocusable={false}
+            proOptions={{ hideAttribution: true }}
+          />
+        </div>
+        <VarReferencePicker
+          nodeId="end-node"
+          readonly={false}
+          value={[]}
+          onChange={onChange}
+          defaultVarKindType={VarKindType.variable}
+          isSupportFileVar={supportFile}
+          filterVar={
+            numericOnly
+              ? (variable, selector) =>
+                  variable.type === VarType.number &&
+                  selector.join('.') === 'agent-node.report.metrics.score'
+              : undefined
+          }
+        />
+      </div>,
+      { initialStoreState: { isWorkflowDataLoaded: true } },
+    )
+
+    await screen.getByRole('button', { name: /workflow\.common\.setVarValuePlaceholder/ }).click()
+    const reportButton = screen.getByRole('button', { name: 'report object' })
+    await userEvent.hover(reportButton)
+    if (numericOnly) {
+      await reportButton.click()
+      await screen.getByRole('button', { name: 'metrics object' }).click()
+    }
+    expect(onChange).not.toHaveBeenCalled()
+
+    const fieldButton = screen.getByRole('button', { name: `${field} ${type}` })
+    await expect.element(fieldButton).toBeVisible()
+    expect(screen.getByText('prototype', { exact: true }).all()).toHaveLength(numericOnly ? 0 : 1)
+    await fieldButton.click()
+
+    const changes = picked
+      ? [
+          [
+            ['agent-node', 'report', 'metrics', field],
+            VarKindType.variable,
+            { variable: field, type },
+          ],
+        ]
+      : []
+    expect(onChange.mock.calls).toEqual(changes)
+  },
+)
